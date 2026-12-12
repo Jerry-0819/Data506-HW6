@@ -1,0 +1,394 @@
+
+R version 4.5.2 (2025-10-31) -- "[Not] Part in a Rumble"
+Copyright (C) 2025 The R Foundation for Statistical Computing
+Platform: aarch64-apple-darwin20
+
+R is free software and comes with ABSOLUTELY NO WARRANTY.
+You are welcome to redistribute it under certain conditions.
+Type 'license()' or 'licence()' for distribution details.
+
+  Natural language support but running in an English locale
+
+R is a collaborative project with many contributors.
+Type 'contributors()' for more information and
+'citation()' on how to cite R or R packages in publications.
+
+Type 'demo()' for some demos, 'help()' for on-line help, or
+'help.start()' for an HTML browser interface to help.
+Type 'q()' to quit R.
+
+[R.app GUI 1.82 (8556) aarch64-apple-darwin20]
+
+[History restored from /Users/jerry/.Rapp.history]
+
+> # Run from the project directory. Install the sandwich package once before running.
+> library(sandwich)
+> set.seed(20261204)
+> B <- 2000
+> design <- expand.grid(n = c(30, 100, 300), gamma = c(0, 1, 4),
++                       predictor = c("Normal", "Exponential"), beta = c(0, 0.5),
++                       stringsAsFactors = FALSE)
+> 
+> # Each call generates one dataset, fits one model, and returns three numbers.
+> simulate_one <- function(n, gamma, predictor, beta) {
++   if (predictor == "Normal") {
++     x <- rnorm(n)
++   } else {
++     x <- rexp(n, rate = 1) - 1
++   }
++   z <- rnorm(n)
++   y <- 1 + beta * x + sqrt(1 + gamma * x^2) * z
++   fit <- lm(y ~ x)
++   coefficients <- summary(fit)$coefficients
++   # vcovHC gives variances on its diagonal. The x entry is for the slope.
++   hc3_variance <- vcovHC(fit, type = "HC3")["x", "x"]
++   c(coefficients["x", "Estimate"], coefficients["x", "Std. Error"], sqrt(hc3_variance))
++ }
+> 
+> # A true/false vector has mean equal to the fraction of TRUE values.
+> summarize_intervals <- function(slope, se, beta, n) {
++   half_width <- qt(0.975, df = n - 2) * se
++   lower <- slope - half_width
++   upper <- slope + half_width
++   covered <- lower <= beta & beta <= upper
++   rejected <- lower > 0 | upper < 0
++   width <- upper - lower
++ 
++   p <- mean(covered)
++   r <- mean(rejected)
++   B <- length(slope)
++   data.frame(coverage = p, coverage_mcse = sqrt(p * (1 - p) / B),
++              mean_width = mean(width), width_mcse = sd(width) / sqrt(B),
++              test_metric = if (beta == 0) "Type I error" else "Power",
++              rejection = r, rejection_mcse = sqrt(r * (1 - r) / B))
++ }
+> 
+> results <- data.frame()
+> for (i in seq_len(nrow(design))) {
++   scenario <- design[i, ]
++   draws <- matrix(NA_real_, nrow = B, ncol = 3)
++   colnames(draws) <- c("slope", "Conventional", "HC3")
++   for (b in seq_len(B)) {
++     draws[b, ] <- simulate_one(scenario$n, scenario$gamma, scenario$predictor, scenario$beta)
++   }
++ 
++   for (method in c("Conventional", "HC3")) {
++     metrics <- summarize_intervals(draws[, "slope"], draws[, method], scenario$beta, scenario$n)
++     row <- data.frame(scenario, method = method, simulations = B, metrics)
++     results <- rbind(results, row)
++   }
++ }
+> write.csv(results, "results.csv", row.names = FALSE)
+> capture.output(sessionInfo(), file = "session.txt")
+> # Run from the project directory. Install the sandwich package once before running.
+> library(sandwich)
+> set.seed(20261204)
+> B <- 2000
+> design <- expand.grid(n = c(30, 100, 300), gamma = c(0, 1, 4),
++                       predictor = c("Normal", "Exponential"), beta = c(0, 0.5),
++                       stringsAsFactors = FALSE)
+> 
+> # Each call generates one dataset, fits one model, and returns three numbers.
+> simulate_one <- function(n, gamma, predictor, beta) {
++   if (predictor == "Normal") {
++     x <- rnorm(n)
++   } else {
++     x <- rexp(n, rate = 1) - 1
++   }
++   z <- rnorm(n)
++   y <- 1 + beta * x + sqrt(1 + gamma * x^2) * z
++   fit <- lm(y ~ x)
++   coefficients <- summary(fit)$coefficients
++   # vcovHC gives variances on its diagonal. The x entry is for the slope.
++   hc3_variance <- vcovHC(fit, type = "HC3")["x", "x"]
++   c(coefficients["x", "Estimate"], coefficients["x", "Std. Error"], sqrt(hc3_variance))
++ }
+> 
+> # A true/false vector has mean equal to the fraction of TRUE values.
+> summarize_intervals <- function(slope, se, beta, n) {
++   half_width <- qt(0.975, df = n - 2) * se
++   lower <- slope - half_width
++   upper <- slope + half_width
++   covered <- lower <= beta & beta <= upper
++   rejected <- lower > 0 | upper < 0
++   width <- upper - lower
++ 
++   p <- mean(covered)
++   r <- mean(rejected)
++   B <- length(slope)
++   data.frame(coverage = p, coverage_mcse = sqrt(p * (1 - p) / B),
++              mean_width = mean(width), width_mcse = sd(width) / sqrt(B),
++              test_metric = if (beta == 0) "Type I error" else "Power",
++              rejection = r, rejection_mcse = sqrt(r * (1 - r) / B))
++ }
+> 
+> results <- data.frame()
+> for (i in seq_len(nrow(design))) {
++   scenario <- design[i, ]
++   draws <- matrix(NA_real_, nrow = B, ncol = 3)
++   colnames(draws) <- c("slope", "Conventional", "HC3")
++   for (b in seq_len(B)) {
++     draws[b, ] <- simulate_one(scenario$n, scenario$gamma, scenario$predictor, scenario$beta)
++   }
++ 
++   for (method in c("Conventional", "HC3")) {
++     metrics <- summarize_intervals(draws[, "slope"], draws[, method], scenario$beta, scenario$n)
++     row <- data.frame(scenario, method = method, simulations = B, metrics)
++     results <- rbind(results, row)
++   }
++ }
+> write.csv(results, "results.csv", row.names = FALSE)
+> capture.output(sessionInfo(), file = "session.txt")
+> getwd()
+[1] "/Users/jerry/Downloads/Robust_SE_Project"
+> results <- read.csv("results.csv")
+> 
+> # Both figures have one panel per predictor and heteroskedasticity level.
+> # The horizontal positions 1, 2, 3 are labeled with the three sample sizes.
+> draw_panels <- function(data, y_label, y_limits, show_target) {
++   par(mfrow = c(2, 3), mar = c(2.7, 3.0, 1.7, 0.6), mgp = c(1.6, 0.45, 0),
++       cex.axis = 0.8, cex.lab = 0.8)
++   for (predictor in c("Normal", "Exponential")) {
++     for (g in c(0, 1, 4)) {
++       panel <- data[data$predictor == predictor & data$gamma == g, ]
++       plot(1:3, rep(0, 3), type = "n", xaxt = "n",
++            xlim = c(0.8, 3.2), ylim = y_limits, xlab = "Sample size", ylab = y_label,
++            main = paste(predictor, "| gamma =", g), cex.main = 0.85)
++       axis(1, at = 1:3, labels = c(30, 100, 300))
++       if (show_target) {
++         abline(h = 95, lty = 2, col = "gray45")
++       }
++       for (method in c("Conventional", "HC3")) {
++         rows <- panel[panel$method == method, ]
++         rows <- rows[order(rows$n), ]
++         if (method == "Conventional") {
++           color <- "#A54C23"
++           symbol <- 17
++           x <- (1:3) - 0.04
++         } else {
++           color <- "#125F77"
++           symbol <- 16
++           x <- (1:3) + 0.04
++         }
++         rate <- 100 * rows$rate
++         margin <- 1.96 * 100 * rows$mcse
++         segments(x, pmax(0, rate - margin), x, pmin(100, rate + margin), col = color)
++         lines(x, rate, type = "b", pch = symbol, col = color)
++       }
++     }
++   }
++ }
+> 
+> coverage <- results[results$beta == 0, ]
+> coverage$rate <- coverage$coverage
+> coverage$mcse <- coverage$coverage_mcse
+> pdf("coverage.pdf", width = 7.3, height = 3.65)
+> draw_panels(coverage, "Coverage (%)", c(48, 100), TRUE)
+> dev.off()
+null device 
+          1 
+> 
+> power <- results[results$beta == 0.5, ]
+> power$rate <- power$rejection
+> power$mcse <- power$rejection_mcse
+> pdf("power.pdf", width = 7.3, height = 3.65)
+> draw_panels(power, "Power (%)", c(0, 100), FALSE)
+> dev.off()
+null device 
+          1 
+> results <- read.csv("results.csv")
+> 
+> # Both figures have one panel per predictor and heteroskedasticity level.
+> # The horizontal positions 1, 2, 3 are labeled with the three sample sizes.
+> draw_panels <- function(data, y_label, y_limits, show_target) {
++   par(mfrow = c(2, 3), mar = c(2.7, 3.0, 1.7, 0.6), mgp = c(1.6, 0.45, 0),
++       cex.axis = 0.8, cex.lab = 0.8)
++   for (predictor in c("Normal", "Exponential")) {
++     for (g in c(0, 1, 4)) {
++       panel <- data[data$predictor == predictor & data$gamma == g, ]
++       plot(1:3, rep(0, 3), type = "n", xaxt = "n",
++            xlim = c(0.8, 3.2), ylim = y_limits, xlab = "Sample size", ylab = y_label,
++            main = paste(predictor, "| gamma =", g), cex.main = 0.85)
++       axis(1, at = 1:3, labels = c(30, 100, 300))
++       if (show_target) {
++         abline(h = 95, lty = 2, col = "gray45")
++       }
++       for (method in c("Conventional", "HC3")) {
++         rows <- panel[panel$method == method, ]
++         rows <- rows[order(rows$n), ]
++         if (method == "Conventional") {
++           color <- "#A54C23"
++           symbol <- 17
++           x <- (1:3) - 0.04
++         } else {
++           color <- "#125F77"
++           symbol <- 16
++           x <- (1:3) + 0.04
++         }
++         rate <- 100 * rows$rate
++         margin <- 1.96 * 100 * rows$mcse
++         segments(x, pmax(0, rate - margin), x, pmin(100, rate + margin), col = color)
++         lines(x, rate, type = "b", pch = symbol, col = color)
++       }
++     }
++   }
++ }
+> 
+> coverage <- results[results$beta == 0, ]
+> coverage$rate <- coverage$coverage
+> coverage$mcse <- coverage$coverage_mcse
+> pdf("coverage.pdf", width = 7.3, height = 3.65)
+> draw_panels(coverage, "Coverage (%)", c(48, 100), TRUE)
+> dev.off()
+null device 
+          1 
+> 
+> power <- results[results$beta == 0.5, ]
+> power$rate <- power$rejection
+> power$mcse <- power$rejection_mcse
+> pdf("power.pdf", width = 7.3, height = 3.65)
+> draw_panels(power, "Power (%)", c(0, 100), FALSE)
+> dev.off()
+null device 
+          1 
+> load("/Users/jerry/Downloads/SBP_analysis_bundle/sbp_output/frozen.rds")
+Error in load("/Users/jerry/Downloads/SBP_analysis_bundle/sbp_output/frozen.rds") : 
+  bad restore file magic number (file may be corrupted) -- no data loaded
+In addition: Warning messages:
+1: In readChar(con, 5L, useBytes = TRUE) :
+  truncating string with embedded nuls
+2: file ‘frozen.rds’ has magic number 'X'
+  Use of save versions prior to 2 is deprecated 
+> install.packages("Rcpp")
+--- Please select a CRAN mirror for use in this session ---
+trying URL 'https://mirror.its.umich.edu/cran/bin/macosx/big-sur-arm64/contrib/4.5/Rcpp_1.1.2.tgz'
+Content type 'application/x-gzip' length 3367059 bytes (3.2 MB)
+==================================================
+downloaded 3.2 MB
+
+
+The downloaded binary packages are in
+	/var/folders/74/h62xhzy92_3dgn93yklntzhc0000gn/T//Rtmpogqb9P/downloaded_packages
+> 
+> Rcpp::cppFunction('
++ double C_skewness(Rcpp::NumericVector x) {
++     R_xlen_t n = x.size();
++     double total = 0.0;
++ 
++     for (R_xlen_t i = 0; i < n; ++i) {
++         total += x[i];
++     }
++     double x_bar = total / n;
++ 
++     double sum2 = 0.0;
++     double sum3 = 0.0;
++     for (R_xlen_t i = 0; i < n; ++i) {
++         double d = x[i] - x_bar;
++         double d2 = d * d;
++         sum2 += d2;
++         sum3 += d2 * d;
++     }
++ 
++     double m2 = sum2 / n;
++     double m3 = sum3 / n;
++     return m3 / std::pow(m2, 1.5);
++ }
++ ')
+> 
+> R_skewness <- function(x) {
++   d <- x - mean(x)
++   m2 <- mean(d^2)
++   m3 <- mean(d^3)
++   m3 / m2^(3/2)
++ }
+> 
+> set.seed(506)
+> x <- rnorm(1000)
+> 
+> cpp_result <- C_skewness(x)
+> r_result <- R_skewness(x)
+> 
+> c(Rcpp = cpp_result, base_R = r_result)
+      Rcpp     base_R 
+0.02994696 0.02994696 
+> all.equal(cpp_result, r_result)  # Expected: TRUE
+[1] TRUE
+> 
+> # Run once if needed: install.packages("microbenchmark")
+> 
+> set.seed(506)
+> sizes <- c(1000L, 100000L, 1000000L)
+> 
+> benchmark_size <- function(n) {
++   x <- rnorm(n)
++ 
++   timings <- microbenchmark::microbenchmark(
++     Rcpp   = C_skewness(x),
++     base_R = R_skewness(x),
++     times  = 50L
++   )
++ 
++   # microbenchmark stores elapsed times in nanoseconds.
++   cpp_ms <- median(timings$time[timings$expr == "Rcpp"]) / 1e6
++   r_ms <- median(timings$time[timings$expr == "base_R"]) / 1e6
++ 
++   data.frame(
++     n = n,
++     Rcpp_ms = cpp_ms,
++     base_R_ms = r_ms,
++     speedup = r_ms / cpp_ms
++   )
++ }
+> 
+> results <- do.call(rbind, lapply(sizes, benchmark_size))
+Warning message:
+In microbenchmark::microbenchmark(Rcpp = C_skewness(x), base_R = R_skewness(x),  :
+  less accurate nanosecond times to avoid potential integer overflows
+> print(results, digits = 4, row.names = FALSE)
+       n  Rcpp_ms base_R_ms speedup
+    1000 0.003587   0.02597   7.240
+  100000 0.297250   2.62982   8.847
+ 1000000 2.953230  27.72334   9.387
+> 
+> with(results, cat(sprintf(
++   "The base R to Rcpp time ratios were %.2f, %.2f, and %.2f for n = 1,000, 100,000, and 1,000,000, respectively. The relative advantage for Rcpp was greatest at n = %s.\n",
++   speedup[1], speedup[2], speedup[3],
++   format(n[which.max(speedup)], big.mark = ",", scientific = FALSE)
++ )))
+The base R to Rcpp time ratios were 7.24, 8.85, and 9.39 for n = 1,000, 100,000, and 1,000,000, respectively. The relative advantage for Rcpp was greatest at n = 1,000,000.
+> quarto::quarto_render(input = file.choose(), output_format = "html")
+[31m
+
+processing file: Rcpp.qmd
+[39m1/9                  
+2/9 [unnamed-chunk-1]
+3/9                  
+4/9 [unnamed-chunk-2]
+5/9                  
+6/9 [unnamed-chunk-3]
+7/9                  
+8/9 [unnamed-chunk-4]
+9/9                  
+[31moutput file: Rcpp.knit.md
+
+[39m[1mpandoc [22m
+  to: html
+  output-file: Rcpp.html
+  standalone: true
+  section-divs: true
+  html-math-method: mathjax
+  wrap: none
+  default-image-extension: png
+  
+[1mmetadata[22m
+  document-css: false
+  link-citations: true
+  date-format: long
+  lang: en
+  title: 'Problem 1: Rcpp - Sample Skewness'
+  
+Output created: Rcpp.html
+
+> Rcpp was faster at `r sum(results$speedup > 1)` of the three vector lengths. As the length increased from 1,000 to 100,000 to 1,000,000, the measured speedups were `r paste(sprintf("%.2f times", results$speedup), collapse = ", ")`, respectively.
+Error: unexpected symbol in "Rcpp was"
+> 
